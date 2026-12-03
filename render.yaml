@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: aegis-ai-cloud-worker
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: AEGIS_API_KEY
+        sync: false
+      - key: ALLOW_LOCAL_LAB
+        value: "false"
+      - key: GEMINI_MODEL
+        value: "gemini-2.5-flash"
+      - key: AEGIS_DB_PATH
+        value: "/tmp/aegis_jobs.db"
+      - key: AEGIS_HARD_MAX_DURATION_SEC
+        value: "300"
