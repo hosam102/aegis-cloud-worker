@@ -1,5 +1,6 @@
 # Stage 1: Go Security Tools Builder (nuclei, httpx, katana, ffuf)
-FROM golang:1.22-bookworm AS go-tools
+FROM golang:1.24-bookworm AS go-tools
+ENV GOTOOLCHAIN=auto
 RUN go install -v github.com/projectdiscovery/nuclei/v3/cmd/nuclei@latest && \
     go install -v github.com/projectdiscovery/httpx/cmd/httpx@latest && \
     go install -v github.com/projectdiscovery/katana/cmd/katana@latest && \
