@@ -15,18 +15,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     HOME=/tmp \
     AEGIS_DB_PATH=/tmp/aegis_jobs.db
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    nmap \
-    dnsutils \
-    openssl \
-    sslscan \
-    curl \
-    ca-certificates \
-    nikto \
-    whatweb \
-    wafw00f \
-    sqlmap \
-    && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends nmap dnsutils openssl sslscan curl git perl libnet-ssleay-perl ca-certificates && rm -rf /var/lib/apt/lists/*
+
+RUN git clone --depth 1 https://github.com/sullo/nikto.git /opt/nikto && \
+    ln -s /opt/nikto/program/nikto.pl /usr/local/bin/nikto && \
+    chmod +x /opt/nikto/program/nikto.pl
 
 COPY --from=go-tools /go/bin/nuclei /usr/local/bin/nuclei
 COPY --from=go-tools /go/bin/httpx /usr/local/bin/httpx
@@ -36,7 +29,7 @@ COPY --from=go-tools /go/bin/ffuf /usr/local/bin/ffuf
 WORKDIR /app
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt sqlmap wafw00f
 
 COPY aegis_backend ./aegis_backend
 COPY .env.example ./.env.example
