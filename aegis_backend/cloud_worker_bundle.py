@@ -17,7 +17,9 @@ FROM python:3.11-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 \\
     PYTHONUNBUFFERED=1 \\
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \\
+    HOME=/tmp \\
+    AEGIS_DB_PATH=/tmp/aegis_jobs.db
 
 RUN apt-get update && apt-get install -y --no-install-recommends \\
     nmap \\
@@ -52,7 +54,6 @@ RUN useradd -m -u 10001 aegisuser && \\
 USER aegisuser
 
 ENV AEGIS_BACKEND_HOST=0.0.0.0 \\
-    AEGIS_DB_PATH=/app/data/aegis_jobs.db \\
     PORT=8000
 
 EXPOSE 8000

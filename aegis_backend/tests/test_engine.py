@@ -11,6 +11,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -19,6 +22,7 @@ from aegis_backend.config import Settings
 from aegis_backend.database import JobDatabase
 from aegis_backend.evidence_engine import evaluate_evidence
 from aegis_backend.local_bridge import start_bridge_server
+from aegis_backend.main import create_app
 from aegis_backend.profiles import PROFILES, resolve_resource_limits
 from aegis_backend.ssrf_guard import validate_target
 from aegis_backend.tool_runners import redact_secrets, run_subprocess_safe
@@ -192,7 +196,56 @@ class AegisBackendTests(unittest.TestCase):
         self.assertTrue(timed_out["tool_available"])
         self.assertIn("TIMEOUT_EXCEEDED", timed_out["error_reason"])
 
-    def test_04_banner_only_stays_potential_never_verified(self):
+    def test_04_health_is_public_scan_api_requires_key_and_cors_is_open(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            settings = Settings(
+                api_key="cors-test-key",
+                allow_local_lab=False,
+                db_path=Path(tmpdir) / "api.db",
+                host="127.0.0.1",
+                port=8000,
+                max_concurrent_jobs=1,
+                hard_max_duration_sec=120,
+                hard_max_ports=50,
+                hard_max_depth=2,
+                hard_max_concurrency=2,
+                gemini_model="gemini-2.5-flash",
+            )
+            with patch("aegis_backend.main.get_settings", return_value=settings):
+                app = create_app()
+            with TestClient(app) as client:
+                self.assertEqual(client.get("/health").status_code, 200)
+                self.assertEqual(client.get("/api/v1/profiles").status_code, 401)
+                preflight = client.options(
+                    "/api/v1/jobs",
+                    headers={
+                        "Origin": "https://aistudio.google.com",
+                        "Access-Control-Request-Method": "POST",
+                        "Access-Control-Request-Headers": "content-type,x-api-key",
+                    },
+                )
+                self.assertEqual(preflight.status_code, 200)
+                self.assertEqual(preflight.headers.get("access-control-allow-origin"), "*")
+                self.assertIn("POST", preflight.headers.get("access-control-allow-methods", ""))
+                self.assertIn("x-api-key", preflight.headers.get("access-control-allow-headers", "").lower())
+
+    def test_05_timed_out_tool_is_inconclusive(self):
+        target = validate_target("http://127.0.0.1:8080", allow_local_lab=True)
+        runs = [{
+            "id": 1,
+            "phase": 4,
+            "tool_name": "nuclei",
+            "tool_available": True,
+            "error_reason": "TIMEOUT_EXCEEDED (60s)",
+            "raw_stdout": "",
+            "raw_stderr": "",
+            "parsed_summary": {},
+        }]
+        findings, _ = evaluate_evidence(target, runs)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0]["classification"], "INCONCLUSIVE")
+
+    def test_07_banner_only_stays_potential_never_verified(self):
         target = validate_target("http://127.0.0.1:8080", allow_local_lab=True)
         tool_runs = [
             {
@@ -220,7 +273,7 @@ class AegisBackendTests(unittest.TestCase):
         self.assertEqual(len(banner_findings), 1)
         self.assertEqual(banner_findings[0]["classification"], "POTENTIAL")
 
-    def test_05_sqlite_recovery_and_api_auth_plus_live_lab_scan(self):
+    def test_06_sqlite_recovery_and_api_auth_plus_live_lab_scan(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = Path(tmpdir) / "test_aegis.db"
 

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -52,15 +51,12 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    allowed_origins_raw = os.environ.get("AEGIS_ALLOWED_ORIGINS", "").strip()
-    allowed_origins = [o.strip() for o in allowed_origins_raw.split(",") if o.strip()]
-    if allowed_origins:
-        app.add_middleware(
-            CORSMiddleware,
-            allow_origins=allowed_origins,
-            allow_methods=["GET", "POST"],
-            allow_headers=["Content-Type", "X-API-Key"],
-        )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
     def require_api_key(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> None:
         try:

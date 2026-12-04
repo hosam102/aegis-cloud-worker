@@ -94,6 +94,7 @@ def run_subprocess_safe(
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
+            stdin=subprocess.DEVNULL,
             text=True,
             shell=False,
         )
@@ -443,7 +444,7 @@ def execute_port_scan(
         ]
         if target.port:
             cmd = ["nmap", "-sT", "-sV", "-Pn", "-p", f"{target.port},80,443,22", target.host]
-        res = run_subprocess_safe(cmd, timeout_sec=min(limits["max_duration_sec"], 180), cancel_check=cancel_check)
+        res = run_subprocess_safe(cmd, timeout_sec=min(limits["max_duration_sec"], 120), cancel_check=cancel_check)
         open_ports: list[dict[str, Any]] = []
         for line in res["stdout"].splitlines():
             m = re.match(r"^(\d+)/(tcp|udp)\s+open\s+(\S+)\s*(.*)$", line.strip())
@@ -643,7 +644,7 @@ def execute_tls_audit(
             err_reason = None if openssl_code == 0 else f"TLS handshake returned exit code {openssl_code}"
         except subprocess.TimeoutExpired:
             openssl_out, openssl_err, openssl_code = "", "Timeout connecting via openssl s_client", -1
-            err_reason = "TIMEOUT_EXCEEDED"
+            err_reason = "TIMEOUT_EXCEEDED (openssl s_client)"
         except Exception as exc:
             openssl_out, openssl_err, openssl_code = "", str(exc), -1
             err_reason = str(exc)
@@ -934,7 +935,7 @@ def execute_path_audit(
         ("ffuf", ["ffuf", "-u", f"{target.base_url}/FUZZ", "-s"]),
     ):
         if tool_name != "ffuf" and capabilities["external_tools"][tool_name]["available"]:
-            res = run_subprocess_safe(cmd, timeout_sec=min(limits["max_duration_sec"], 60), cancel_check=cancel_check)
+            res = run_subprocess_safe(cmd, timeout_sec=min(limits["max_duration_sec"], 120), cancel_check=cancel_check)
             runs.append(
                 {
                     "phase": 3,
@@ -1097,12 +1098,12 @@ def execute_safe_verification(
     timeout = limits["request_timeout_sec"]
 
     for tool_name, cmd in (
-        ("nuclei", ["nuclei", "-u", target.base_url, "-severity", "low,medium,high,critical", "-silent", "-jsonl"]),
+        ("nuclei", ["nuclei", "-u", target.base_url, "-severity", "low,medium,high,critical", "-silent", "-jsonl", "-duc", "-rl", "20", "-c", "2"]),
         ("dalfox", ["dalfox", "url", target.base_url, "--silence", "--skip-bav"]),
-        ("sqlmap", ["sqlmap", "-u", target.base_url, "--batch", "--banner", "--level=1", "--risk=1", "--crawl=1"]),
+        ("sqlmap", ["sqlmap", "-u", target.base_url, "--batch", "--smart", "--level=1", "--risk=1", "--crawl=1"]),
     ):
         if capabilities["external_tools"][tool_name]["available"]:
-            res = run_subprocess_safe(cmd, timeout_sec=min(limits["max_duration_sec"], 60), cancel_check=cancel_check)
+            res = run_subprocess_safe(cmd, timeout_sec=min(limits["max_duration_sec"], 120), cancel_check=cancel_check)
             runs.append(
                 {
                     "phase": 4,
